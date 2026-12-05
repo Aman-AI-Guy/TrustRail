@@ -1,0 +1,22 @@
+{
+  "Tipografia Rossi": {
+    "iban": "IT02K0569611000000001234512",
+    "description": "Printing",
+    "contact": {"name": "Marco Rossi", "email": "amministrazione@tipografiarossi.example", "phone": "+39 02 0000 0101"}
+  },
+  "Caffè Lombardo": {
+    "iban": "IT61Y0200801633000105880011",
+    "description": "Office coffee",
+    "contact": {"name": "Elena Lombardo", "email": "fatture@caffelombardo.example", "phone": "+39 02 0000 0202"}
+  },
+  "Pulizie Verdi": {
+    "iban": "IT17Z0306905020100000060027",
+    "description": "Cleaning",
+    "contact": {"name": "Luca Verdi", "email": "contabilita@pulizieverdi.example", "phone": "+39 02 0000 0303"}
+  },
+  "Forniture Bianchi": {
+    "iban": "IT94X0306909606100000010199",
+    "description": "Office furniture",
+    "contact": {"name": "Giulia Bianchi", "email": "giulia@forniturebianchi.example", "phone": "+39 02 0000 0404"}
+  }
+}
