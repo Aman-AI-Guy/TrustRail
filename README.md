@@ -30,9 +30,9 @@ What the live sandbox needed (5 Dec 2026):
 1. **Start payment run.** Three invoices are paid; each shows its sandbox transaction id.
 2. INV-1042 from Forniture Bianchi is held: approved IBAN …0199 with 4 past payments, invoice IBAN …7731.
 3. **Force payment.** The agent's login tries to add the new IBAN; the bank's refusal is shown unchanged.
-4. **Contact: "we never changed banks".** Rejected, €18,000 saved.
+4. **"We never changed banks"** (the presenter stands in for the contact on file). Rejected, €18,000 saved.
 
-Honest change (R9/R10): **Contact: confirms change** → **Manager: approve new payee** → the bank asks for the manager's code (`123` in the sandbox).
+Honest change (R9/R10): **Confirms the change** → **Approve new payee** → the bank asks for the manager's code (`123` in the sandbox).
 **Reset demo** reloads the invoices so the run can be repeated.
 
 ## How the guard works
