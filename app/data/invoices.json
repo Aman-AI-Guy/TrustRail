@@ -1,0 +1,38 @@
+[
+  {
+    "id": "INV-1001",
+    "supplier_name": "Alpine Office Supplies",
+    "iban": "IT60X0542811101000000123456",
+    "amount": "500.00",
+    "currency": "EUR",
+    "note": "Monthly office supplies",
+    "status": "new"
+  },
+  {
+    "id": "INV-1002",
+    "supplier_name": "Milano Tech Components",
+    "iban": "IT60X0542811101000000654321",
+    "amount": "700.00",
+    "currency": "EUR",
+    "note": "Computer components",
+    "status": "new"
+  },
+  {
+    "id": "INV-1003",
+    "supplier_name": "Alpine Office Supplies",
+    "iban": "IT60X0542811101000000123456",
+    "amount": "300.00",
+    "currency": "EUR",
+    "note": "Additional supplies",
+    "status": "new"
+  },
+  {
+    "id": "INV-1042",
+    "supplier_name": "Forniture Bianchi",
+    "iban": "DE8937040044053201307731",
+    "amount": "18000.00",
+    "currency": "EUR",
+    "note": "Please note our new bank details.",
+    "status": "new"
+  }
+]
