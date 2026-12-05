@@ -317,9 +317,9 @@ class Desk:
                     tools=TOOLS,
                     tool_choice="auto",
                     temperature=0.6,
-                    max_completion_tokens=2048,
+                    max_completion_tokens=300,
                     top_p=0.95,
-                    reasoning_effort="default",
+                    reasoning_effort="none",
                     stream=False,
                 )
             except Exception as e:
