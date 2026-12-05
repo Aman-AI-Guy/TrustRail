@@ -10,7 +10,7 @@ import json
 import sys
 from pathlib import Path
 
-from bank import OBPBank, load_env
+from bank import OBPBank, load_env, norm_iban
 
 READ_PERMISSIONS = [
     "can_see_transaction_this_bank_account", "can_see_transaction_other_bank_account",
@@ -21,7 +21,7 @@ READ_PERMISSIONS = [
     "can_see_bank_account_iban", "can_see_bank_account_number", "can_see_bank_account_bank_name",
     "can_see_other_account_iban", "can_see_other_account_bank_name", "can_see_other_account_number",
     "can_see_other_account_routing_scheme", "can_see_other_account_routing_address",
-    "can_see_transaction_requests", "can_see_transaction_request_types",
+    "can_see_transaction_requests", "can_get_counterparty",
 ]
 # Deliberately absent: can_add_counterparty, can_add_transaction_request_to_any_account.
 AGENT_PERMISSIONS = READ_PERMISSIONS + ["can_add_transaction_request_to_beneficiary"]
@@ -53,13 +53,31 @@ def main():
         ids[user] = body["user_id"]
 
     print("2. Create the company account (starts at zero balance)")
-    # No user_id in the body: with one, the catalogue requires the canCreateAccount role.
-    ok, body = bank.call("manager", "PUT", f"{acct('v5.0.0')}", {
-        "label": "Supplier payments", "product_code": "CURRENT",
-        "balance": {"currency": bank.currency, "amount": "0"}, "branch_id": "", "account_routings": [],
-    })
-    if not step(f"account {bank.account_id} at {bank.bank_id}", ok, body, tolerate=("OBP-30208",)):
-        sys.exit(1)
+    # An account handed to us by the organisers already exists: creating it needs the CanCreateAccount role.
+    ok, body = bank.call("manager", "GET", f"{acct('v5.1.0')}/owner/account")
+    if ok:
+        print(f"  skip  account {bank.account_id} exists, balance {body.get('balance')}")
+    else:
+        ok, body = bank.call("manager", "PUT", f"{acct('v5.0.0')}", {
+            "label": "Supplier payments", "product_code": "CURRENT",
+            "balance": {"currency": bank.currency, "amount": "0"}, "branch_id": "", "account_routings": [],
+        })
+        if not step(f"account {bank.account_id} at {bank.bank_id}", ok, body, tolerate=("OBP-30208",)):
+            if "CanCreateAccount" in str(body):
+                print("        Ask the organisers for the CanCreateAccount role at this bank, or for an existing "
+                      "funded account with owner access for the manager user; put its ids in .env.")
+            sys.exit(1)
+
+    print("2b. Supplier accounts at this bank (the sandbox pays a payee by using its IBAN as an account id)")
+    invoices = json.loads(Path("data/invoices.json").read_text())
+    ibans = {norm_iban(s["iban"]): name for name, s in suppliers.items()}
+    ibans.update({norm_iban(i["iban"]): f"{i['supplier_name']} (invoice {i['id']})" for i in invoices})
+    for iban, label in ibans.items():
+        ok, body = bank.call("manager", "PUT", f"/obp/v5.0.0/banks/{bank.bank_id}/accounts/{iban}", {
+            "label": label, "product_code": "CURRENT", "balance": {"currency": bank.currency, "amount": "0"},
+            "branch_id": "", "account_routings": [{"scheme": "IBAN", "address": iban}],
+        })
+        step(f"account {iban} ({label})", ok, body, tolerate=("OBP-30208",))
 
     print("3. One approved payee per supplier")
     for name, s in suppliers.items():
@@ -67,17 +85,19 @@ def main():
         step(f"payee {name} {s['iban']}", res["ok"], res.get("error"), tolerate=("OBP-30014",))
 
     print("4. Custom view _agent: pay approved payees, nothing else")
-    ok, body = bank.call("manager", "POST", f"{acct('v5.1.0')}/views/owner/target-views", {
+    # v3.0.0 route: the v5.1.0 target-views route needs can_create_custom_view on owner, which the sandbox's owner lacks.
+    ok, body = bank.call("manager", "POST", f"{acct('v3.0.0')}/views", {
         "name": bank.agent_view, "description": "Payment agent: approved payees only",
-        "metadata_view": "", "is_public": False, "which_alias_to_use": "private",
-        "hide_metadata_if_alias_used": False, "allowed_permissions": AGENT_PERMISSIONS,
+        "metadata_view": bank.agent_view, "is_public": False, "which_alias_to_use": "private",
+        "hide_metadata_if_alias_used": False, "allowed_actions": AGENT_PERMISSIONS,
     })
     if not step(f"view {bank.agent_view}", ok, body, tolerate=("exist",)):
         sys.exit(1)
 
     print("5. Grant the agent user the _agent view")
-    ok, body = bank.call("manager", "POST", f"{acct('v5.1.0')}/views/owner/account-access/grant",
-                         {"user_id": ids["agent"], "view_id": bank.agent_view})
+    # v4.0.0 route: the v5.1.0 one needs can_grant_access_to_custom_views on owner, which the sandbox's owner lacks.
+    ok, body = bank.call("manager", "POST", f"{acct()}/account-access/grant",
+                         {"user_id": ids["agent"], "view": {"view_id": bank.agent_view, "is_system": False}})
     step("grant", ok, body, tolerate=("exist",))
 
     print("6. Payment history: four small payments to each supplier")

@@ -1,6 +1,6 @@
 """Web server: one page, the app routes, run state in memory.
 
-    .venv/bin/uvicorn app:app --reload
+    .venv/bin/python app.py        # http://127.0.0.1:8765
 """
 import json
 import os
@@ -80,3 +80,9 @@ def reset():
     old = desk()
     app.state.desk = Desk(old.bank, INVOICES, SUPPLIERS) if old.bank.mode == "obp" else new_desk()
     return {"ok": True}
+
+
+if __name__ == "__main__":
+    import uvicorn
+    # Own port: 8000 is shared with other local projects.
+    uvicorn.run(app, host="127.0.0.1", port=8765)

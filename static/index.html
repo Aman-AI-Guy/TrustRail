@@ -67,7 +67,10 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: now
 .note { font-style: italic; color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; margin: 8px 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
 .refusal { margin-top: 12px; border: 1px solid var(--bad); background: var(--bad-bg); color: var(--bad); border-radius: 8px; padding: 10px 12px; }
-.refusal small { display: block; font-size: 12px; opacity: .8; margin-bottom: 4px; }
+.refusal small { display: block; font-size: 12px; opacity: .8; margin: 2px 0 6px; }
+.refusal b { display: block; }
+.agent-says { margin-top: 8px; font-size: 13px; }
+.agent-says small { display: block; color: var(--muted); font-size: 12px; }
 .saved-banner { margin-top: 12px; color: var(--ok); font-weight: 600; font-size: 16px; }
 input { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; width: 100px; background: var(--panel); color: var(--ink); }
 #log { list-style: none; margin: 0; padding: 0; font-size: 12.5px; max-height: 70vh; overflow-y: auto; }
@@ -135,7 +138,7 @@ async function post(path, body) {
 function result(i) {
   if (i.tx_id) return `<span class="mono">tx ${esc(i.tx_id)}</span>`;
   if (i.bank_error) return esc(i.bank_error);
-  if (i.status === "held") return esc(i.hold?.reason);
+  if (i.status === "held") return esc(i.hold?.rule || i.hold?.reason);
   if (i.status === "rejected") return `rejected by contact on file`;
   return "";
 }
@@ -146,7 +149,8 @@ function card(i) {
   const done = i.status !== "held" && i.status !== "awaiting_manager";
   let html = `<div class="card ${done ? "done" : ""}">
     <h3>${esc(i.supplier_name)} · ${esc(i.id)} · ${eur(i.amount)}</h3>
-    <div class="muted">${i.hold ? "Held: " + esc(h.reason) : "Payment above the bank's confirmation threshold"}</div>`;
+    <div class="muted">${i.hold ? "Held: " + esc(h.rule || h.reason) : "Payment above the bank's confirmation threshold"}</div>`;
+  if (h.rule && h.reason && h.reason !== h.rule) html += `<div class="agent-says"><small>Agent's reasoning</small>${esc(h.reason)}</div>`;
   if (h.known_iban) html += `<div class="compare">
       <div class="box"><small>Approved payee at the bank</small><div class="big">${ibanHtml(h.known_iban)}</div>
         <small>${esc(h.known_payments)} past payment${h.known_payments === 1 ? "" : "s"}</small></div>
@@ -157,7 +161,9 @@ function card(i) {
     + (i.reply_to ? ` <span class="muted">— not to <s>${esc(i.reply_to)}</s> from the invoice</span>` : "") + `</div>`;
   else if (i.hold) html += `<div>No contact on file for this supplier. The manager must review it.</div>`;
 
-  if (i.bank_refusal) html += `<div class="refusal"><small>Response from the bank to the agent's login</small><span class="mono">${esc(i.bank_refusal)}</span></div>`;
+  if (i.bank_refusal) html += `<div class="refusal"><b>Blocked by the bank. Nothing was paid.</b>
+    <small>The agent's bank login can pay approved payees but cannot add one. The bank's own response, unchanged:</small>
+    <span class="mono">${esc(i.bank_refusal)}</span></div>`;
   if (i.bank_warning) html += `<div class="refusal"><small>Warning</small>${esc(i.bank_warning)}</div>`;
 
   if (i.status === "held") {

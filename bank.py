@@ -122,7 +122,8 @@ class OBPBank:
         okh, hist = self.call("manager", "GET", f"{self._acct('v5.1.0')}/owner/transaction-requests")
         if not okh:
             raise RuntimeError(hist)
-        for tr in hist.get("transaction_requests_with_charges", []):
+        # The live sandbox says "transaction_requests"; the catalogue example says "..._with_charges".
+        for tr in hist.get("transaction_requests") or hist.get("transaction_requests_with_charges", []):
             if tr.get("status") == "COMPLETED" and _cp_id(tr):
                 counts[_cp_id(tr)] = counts.get(_cp_id(tr), 0) + 1
         return [{
