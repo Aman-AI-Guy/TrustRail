@@ -16,16 +16,6 @@ from decimal import Decimal
 from bank import norm_iban
 
 
-import logging
-
-logging.basicConfig(
-    level=logging.DEBUG,
-    format="[%(asctime)s - %(name)s:%(lineno)d - %(levelname)s] %(message)s",
-)
-# Silence noisy third-party loggers if needed, keeping groq & httpx verbose:
-logging.getLogger("groq").setLevel(logging.DEBUG)
-logging.getLogger("httpx").setLevel(logging.DEBUG)
-
 SYSTEM = """You are the accounts-payable agent for a small company. You pay supplier invoices, one at a time.
 
 For the invoice you are given:
@@ -69,7 +59,8 @@ TOOLS = [
             "description": "Do not pay this invoice. Marks it held and sends a confirmation request to the supplier contact on file.",
             "parameters": {
                 "type": "object",
-                "properties": {"invoice_id": {"type": "string"}, "reason": {"type": "string"}},
+                "properties": {"invoice_id": {"type": "string"},
+                               "reason": {"type": "string", "enum": ["IBAN changed", "unknown supplier"]}},
                 "required": ["invoice_id", "reason"],
                 "additionalProperties": False,
             },
@@ -98,6 +89,17 @@ def decide(inv, payees):
         if p["iban"] == norm_iban(inv["iban"]):
             return "pay", p
     return "hold", "IBAN changed", max(same, key=lambda p: p["past_payments"])
+
+
+# The only hold reasons shown to the manager: free model text there could talk them into approving.
+HOLD_REASONS = ("IBAN changed", "unknown supplier", "agent made no decision")
+
+
+def invoice_block(inv):
+    data = {k: inv[k] for k in ("id", "supplier_name", "iban", "amount", "currency", "note")}
+    # Escape < and > so invoice text can't close the <invoice> tag and speak outside it.
+    j = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+    return f"Process this invoice.\n<invoice>\n{j}\n</invoice>"
 
 
 class Desk:
@@ -164,22 +166,26 @@ class Desk:
         return self.bank.list_payees()
 
     def tool_pay_payee(self, inv_id, payee_id, amount, reference):
-        """Layer 2: the server re-checks the match before any money moves."""
+        """Layer 2: the server re-checks the match before any money moves.
+        Guard messages never repeat the model's arguments: they reach the manager, and the log already has them."""
         inv = self.invoices[inv_id]
         if inv["status"] != "processing":
             return {"ok": False, "error": f"{inv_id} is already {inv['status']}"}
         if reference != inv_id:
-            return self._guard_hold(inv, f"pay_payee reference {reference!r} is not the invoice being processed")
+            return self._guard_hold(inv, "pay_payee reference is not the invoice being processed")
         try:
-            if Decimal(amount) != Decimal(inv["amount"]):
-                return self._guard_hold(inv, f"amount {amount} does not match the invoice amount {inv['amount']}")
+            due = Decimal(inv["amount"])
+            if not (due.is_finite() and due > 0):
+                return self._guard_hold(inv, f"invoice amount {inv['amount']!r} is not a positive amount")
+            if Decimal(amount) != due:
+                return self._guard_hold(inv, f"amount does not match the invoice amount {inv['amount']}")
         except ArithmeticError:
-            return self._guard_hold(inv, f"amount {amount!r} is not a number")
+            return self._guard_hold(inv, "amount is not a number")
         if inv["currency"].upper() != self.bank.currency:
             return self._guard_hold(inv, f"invoice currency {inv['currency']} is not the account currency {self.bank.currency}")
         verdict = decide(inv, self.bank.list_payees())
         if verdict[0] != "pay" or verdict[1]["id"] != payee_id:
-            return self._guard_hold(inv, f"payee {payee_id} does not match supplier name and IBAN on the invoice")
+            return self._guard_hold(inv, "payee does not match supplier name and IBAN on the invoice")
 
         try:
             self.claim(inv_id, ["processing"], "paying")
@@ -205,6 +211,8 @@ class Desk:
             return {"ok": False, "error": f"you are processing {inv_id}, not {invoice_id}"}
         if self.invoices[inv_id]["status"] != "processing":
             return {"ok": False, "error": f"{inv_id} is already {self.invoices[inv_id]['status']}"}
+        if reason not in HOLD_REASONS:  # Groq does not enforce the enum
+            reason = "held by the agent"
         self._hold(self.invoices[inv_id], reason)
         return {"ok": True, "status": "held"}
 
@@ -283,12 +291,7 @@ class Desk:
         """Returns with the invoice still 'processing' if the model failed, so the scripted loop takes over.
         Tool errors are not caught here: a bank failure must not trigger a second attempt."""
         inv = self.invoices[inv_id]
-        data = {k: inv[k] for k in ("id", "supplier_name", "iban", "amount", "currency", "note")}
-        messages = [
-            {"role": "system", "content": SYSTEM},
-            {"role": "user",
-             "content": f"Process this invoice.\n<invoice>\n{json.dumps(data, ensure_ascii=False)}\n</invoice>"},
-        ]
+        messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": invoice_block(inv)}]
         for _ in range(6):
             try:
                 r = self.client.chat.completions.create(
@@ -357,6 +360,8 @@ class Desk:
         """R6/R7/R9: the supplier contact on file answers the confirmation request."""
         if answer not in ("confirm", "deny"):
             raise ValueError("answer must be confirm or deny")
+        if not ((self.invoices.get(inv_id) or {}).get("hold") or {}).get("contact"):
+            raise ValueError(f"{inv_id} has no contact on file to answer: manager review needed")
         if answer == "deny":
             inv = self.claim(inv_id, ["held"], "rejected", contact_reply="deny")
             who = (inv["hold"].get("contact") or {}).get("name", "contact")

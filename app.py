@@ -7,7 +7,9 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from agent import Desk
 from bank import FakeBank, OBPBank, load_env
@@ -24,7 +26,21 @@ def new_desk():
 
 
 app = FastAPI(title="TrustRail")
+# DNS rebinding: only answer requests addressed to this machine.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 app.state.desk = new_desk()
+
+
+@app.middleware("http")
+async def same_origin(req: Request, call_next):
+    """CSRF: a page on another site can POST here from the operator's browser. Browsers send Origin on POST."""
+    origin = req.headers.get("origin")
+    if req.method == "POST" and origin and origin != f"http://{req.headers.get('host')}":
+        return JSONResponse({"error": "cross-site request refused"}, status_code=403)
+    return await call_next(req)
+
+
+app.mount("/static", StaticFiles(directory=ROOT / "static"))  # self-hosted fonts: the demo must work offline
 
 
 def desk():

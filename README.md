@@ -15,7 +15,7 @@ With no `.env` it runs on an offline fake bank and a scripted agent; the screen 
 ## Against the OBP sandbox
 
 1. On the sandbox portal, register two users (finance manager, agent) and one app for a consumer key.
-2. `cp .env.example .env`, fill in the logins, a bank id and a new account id. Set `ANTHROPIC_API_KEY` for the model agent (`claude-sonnet-5-5`).
+2. `cp .env.example .env`, fill in the logins, a bank id and a new account id. Set `GROQ_API_KEY` for the model agent (`GROQ_MODEL`, default `qwen/qwen3.8-27b`).
 3. `.venv/bin/python seed.py` creates the account, an account per supplier IBAN, the four payees, the `_agent` view (pay beneficiaries only, no `can_add_counterparty`), grants it, seeds four payments per supplier, and prints the bank's real refusal when the agent tries to add a payee.
 
 What the live sandbox needed (5 Dec 2026):
