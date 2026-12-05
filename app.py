@@ -23,7 +23,7 @@ def new_desk():
     return Desk(bank, INVOICES, SUPPLIERS)
 
 
-app = FastAPI(title="Supplier-IBAN Guard")
+app = FastAPI(title="TrustRail")
 app.state.desk = new_desk()
 
 

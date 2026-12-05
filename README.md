@@ -1,4 +1,4 @@
-# Supplier-IBAN Guard
+# TrustRail
 
 A payment agent that pays supplier invoices but can only send money to payees the bank already holds. An invoice with a new IBAN is held and checked with the supplier's contact on file; the rest of the batch is paid at once.
 
