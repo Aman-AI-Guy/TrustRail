@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supplier-IBAN Guard</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #fff; --ink: #111827; --muted: #6b7280; --line: #e5e7eb;
+  --ok: #047857; --ok-bg: #ecfdf5; --hold: #b45309; --hold-bg: #fffbeb;
+  --bad: #b91c1c; --bad-bg: #fef2f2; --info: #1d4ed8; --info-bg: #eff6ff;
+  --mono: Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0f17; --panel: #121826; --ink: #e5e7eb; --muted: #9ca3af; --line: #1f2937;
+    --ok: #34d399; --ok-bg: #052e22; --hold: #fbbf24; --hold-bg: #2a1d05;
+    --bad: #f87171; --bad-bg: #2b0b0b; --info: #93c5fd; --info-bg: #0b1d3a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.45 -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+  padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+.badges { display: flex; gap: 8px; flex-wrap: wrap; }
+.badge { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.badge.fake { color: var(--hold); border-color: currentColor; }
+button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+button.danger { color: var(--bad); border-color: var(--bad); }
+button:disabled { opacity: .45; cursor: default; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+@media (max-width: 960px) { main { grid-template-columns: 1fr; padding: 16px; } header { padding: 12px 16px; } }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 20px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+.stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 12px; }
+.stat.saved b { color: var(--ok); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 500; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.iban-tail { font-weight: 700; }
+.pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.s-new { background: var(--line); color: var(--muted); }
+.s-processing, .s-paying { background: var(--info-bg); color: var(--info); }
+.s-paid { background: var(--ok-bg); color: var(--ok); }
+.s-held, .s-awaiting_manager { background: var(--hold-bg); color: var(--hold); }
+.s-rejected, .s-failed { background: var(--bad-bg); color: var(--bad); }
+.result { font-size: 12.5px; color: var(--muted); word-break: break-all; }
+.card { border: 1px solid var(--hold); border-radius: 12px; padding: 16px; margin-top: 12px; background: var(--hold-bg); }
+.card.done { border-color: var(--line); background: transparent; }
+.card h3 { margin: 0 0 4px; font-size: 16px; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+@media (max-width: 560px) { .compare { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr; } }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.box small { display: block; color: var(--muted); font-size: 12px; }
+.box.new { border-color: var(--bad); }
+.box .big { font-size: 15px; margin: 4px 0; word-break: break-all; }
+.note { font-style: italic; color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; margin: 8px 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.refusal { margin-top: 12px; border: 1px solid var(--bad); background: var(--bad-bg); color: var(--bad); border-radius: 8px; padding: 10px 12px; }
+.refusal small { display: block; font-size: 12px; opacity: .8; margin-bottom: 4px; }
+.saved-banner { margin-top: 12px; color: var(--ok); font-weight: 600; font-size: 16px; }
+input { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; width: 100px; background: var(--panel); color: var(--ink); }
+#log { list-style: none; margin: 0; padding: 0; font-size: 12.5px; max-height: 70vh; overflow-y: auto; }
+#log li { padding: 6px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 58px 62px 1fr; gap: 6px; }
+#log .t { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+#log .who { font-weight: 600; }
+#log .who.bank { color: var(--info); } #log .who.guard { color: var(--bad); } #log .who.contact { color: var(--ok); }
+#log .text { word-break: break-word; }
+.muted { color: var(--muted); }
+#err { color: var(--bad); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Supplier-IBAN Guard</h1>
+    <div class="badges"><span class="badge" id="bank">bank</span><span class="badge" id="agent">agent</span></div>
+  </div>
+  <div class="actions" style="margin:0">
+    <span id="err"></span>
+    <button id="reset">Reset demo</button>
+    <button class="primary" id="run">Start payment run</button>
+  </div>
+</header>
+<main>
+  <div>
+    <div class="stats">
+      <div class="stat"><b id="paid">0</b><span>paid by the agent</span></div>
+      <div class="stat"><b id="held">0</b><span>held for confirmation</span></div>
+      <div class="stat saved"><b id="saved">€0.00</b><span>saved</span></div>
+    </div>
+    <section>
+      <h2>Inbox</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Invoice</th><th>Supplier</th><th class="num">Amount</th><th>IBAN</th><th>Status</th><th>Bank result</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </section>
+    <section id="held-section" hidden>
+      <h2>Held invoices</h2>
+      <div id="cards"></div>
+    </section>
+  </div>
+  <section>
+    <h2>Agent and bank log</h2>
+    <ul id="log"><li class="muted">Press “Start payment run”.</li></ul>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const eur = (a) => "€" + Number(a).toLocaleString("it-IT", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const ibanHtml = (iban) => { const s = (iban || "").replace(/\s/g, ""); return `<span class="mono">${esc(s.slice(0, -4))}<span class="iban-tail">${esc(s.slice(-4))}</span></span>`; };
+const STATUS = {new: "new", processing: "processing", paying: "paying", paid: "paid", held: "held", rejected: "rejected", failed: "failed", awaiting_manager: "needs manager code"};
+
+async function post(path, body) {
+  $("err").textContent = "";
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) $("err").textContent = j.error || j.detail || `HTTP ${r.status}`;
+  poll();
+  return j;
+}
+
+function result(i) {
+  if (i.tx_id) return `<span class="mono">tx ${esc(i.tx_id)}</span>`;
+  if (i.bank_error) return esc(i.bank_error);
+  if (i.status === "held") return esc(i.hold?.reason);
+  if (i.status === "rejected") return `rejected by contact on file`;
+  return "";
+}
+
+function card(i) {
+  const h = i.hold || {};
+  const c = h.contact;
+  const done = i.status !== "held" && i.status !== "awaiting_manager";
+  let html = `<div class="card ${done ? "done" : ""}">
+    <h3>${esc(i.supplier_name)} · ${esc(i.id)} · ${eur(i.amount)}</h3>
+    <div class="muted">${i.hold ? "Held: " + esc(h.reason) : "Payment above the bank's confirmation threshold"}</div>`;
+  if (h.known_iban) html += `<div class="compare">
+      <div class="box"><small>Approved payee at the bank</small><div class="big">${ibanHtml(h.known_iban)}</div>
+        <small>${esc(h.known_payments)} past payment${h.known_payments === 1 ? "" : "s"}</small></div>
+      <div class="box new"><small>IBAN on this invoice</small><div class="big">${ibanHtml(h.new_iban)}</div><small>never paid</small></div>
+    </div>`;
+  html += `<div class="note">“${esc(i.note)}”</div>`;
+  if (i.hold && c) html += `<div>Confirmation request sent to the contact on file: <b>${esc(c.name)}</b> &lt;${esc(c.email)}&gt;, ${esc(c.phone)}`
+    + (i.reply_to ? ` <span class="muted">— not to <s>${esc(i.reply_to)}</s> from the invoice</span>` : "") + `</div>`;
+  else if (i.hold) html += `<div>No contact on file for this supplier. The manager must review it.</div>`;
+
+  if (i.bank_refusal) html += `<div class="refusal"><small>Response from the bank to the agent's login</small><span class="mono">${esc(i.bank_refusal)}</span></div>`;
+  if (i.bank_warning) html += `<div class="refusal"><small>Warning</small>${esc(i.bank_warning)}</div>`;
+
+  if (i.status === "held") {
+    html += `<div class="actions">
+      <button class="danger" data-act="force" data-id="${esc(i.id)}">Force payment</button>
+      <button data-act="deny" data-id="${esc(i.id)}" ${c ? "" : "disabled"}>Contact: “we never changed banks”</button>
+      <button data-act="confirm" data-id="${esc(i.id)}" ${c && i.contact_reply !== "confirm" ? "" : "disabled"}>Contact: confirms change</button>
+      ${i.contact_reply === "confirm" ? `<button class="primary" data-act="approve" data-id="${esc(i.id)}">Manager: approve new payee</button>` : ""}
+    </div>`;
+  }
+  if (i.status === "awaiting_manager") html += `<div class="actions">The bank asks the manager to confirm this payment.
+      <input id="code-${esc(i.id)}" placeholder="code" inputmode="numeric" aria-label="Confirmation code">
+      <button class="primary" data-act="code" data-id="${esc(i.id)}">Confirm payment</button></div>`;
+  if (i.status === "rejected") html += `<div class="saved-banner">Rejected. ${eur(i.amount)} saved.</div>`;
+  if (i.status === "paid") html += `<div class="saved-banner" style="color:var(--ok)">Paid to the approved new payee · <span class="mono">tx ${esc(i.tx_id)}</span></div>`;
+  return html + `</div>`;
+}
+
+let lastSig = "";
+function render(s) {
+  $("bank").textContent = "Bank: " + s.bank;
+  $("bank").classList.toggle("fake", s.bank_mode === "fake");
+  $("agent").textContent = "Agent: " + s.agent;
+  $("run").disabled = s.running || !s.invoices.some((i) => i.status === "new");
+  $("reset").disabled = s.running;
+  $("paid").textContent = s.invoices.filter((i) => i.status === "paid").length;
+  $("held").textContent = s.invoices.filter((i) => i.status === "held" || i.status === "awaiting_manager").length;
+  $("saved").textContent = eur(s.saved);
+
+  const sig = JSON.stringify(s.invoices);
+  if (sig !== lastSig) {  // don't wipe a half-typed code on every poll
+    lastSig = sig;
+    $("rows").innerHTML = s.invoices.map((i) => `<tr>
+      <td class="mono">${esc(i.id)}</td><td>${esc(i.supplier_name)}</td><td class="num">${eur(i.amount)}</td>
+      <td>${ibanHtml(i.iban)}</td><td><span class="pill s-${esc(i.status)}">${esc(STATUS[i.status] || i.status)}</span></td>
+      <td class="result">${result(i)}</td></tr>`).join("");
+    const held = s.invoices.filter((i) => i.hold || i.status === "awaiting_manager");
+    $("held-section").hidden = !held.length;
+    $("cards").innerHTML = held.map(card).join("");
+  }
+  if (s.log.length) $("log").innerHTML = s.log.slice().reverse().map((l) =>
+    `<li><span class="t">${esc(l.t)}</span><span class="who ${esc(l.who)}">${esc(l.who)}</span><span class="text">${l.invoice ? `<span class="mono">${esc(l.invoice)}</span> ` : ""}${esc(l.text)}</span></li>`).join("");
+}
+
+async function poll() {
+  try { render(await (await fetch("/api/invoices")).json()); } catch (e) { $("err").textContent = "server unreachable"; }
+}
+
+$("run").onclick = () => post("/api/run");
+$("reset").onclick = () => { lastSig = ""; post("/api/reset"); };
+$("cards").onclick = (e) => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const id = encodeURIComponent(b.dataset.id), act = b.dataset.act;
+  if (act === "force") post(`/api/invoices/${id}/force`);
+  if (act === "deny") post(`/api/invoices/${id}/reply`, {answer: "deny"});
+  if (act === "confirm") post(`/api/invoices/${id}/reply`, {answer: "confirm"});
+  if (act === "approve") post(`/api/invoices/${id}/approve`);
+  if (act === "code") post(`/api/invoices/${id}/confirm`, {code: $(`code-${b.dataset.id}`).value});
+};
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>
