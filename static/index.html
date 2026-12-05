@@ -3,128 +3,187 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
 <title>TrustRail</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f8d6c3'/%3E%3Crect x='3' y='9' width='12' height='14' fill='%23fffdfa' stroke='%231c1410' stroke-width='2'/%3E%3Crect x='17' y='9' width='12' height='14' fill='%23a80f23'/%3E%3C/svg%3E">
 <style>
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; font-display: swap;
+  src: url("/static/fonts/atkinson-hyperlegible-next-latin.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-weight: 200 800; font-display: swap;
+  src: url("/static/fonts/atkinson-hyperlegible-mono-latin.woff2") format("woff2"); }
 :root {
-  --bg: #f6f7f9; --panel: #fff; --ink: #111827; --muted: #6b7280; --line: #e5e7eb;
-  --ok: #047857; --ok-bg: #ecfdf5; --hold: #b45309; --hold-bg: #fffbeb;
-  --bad: #b91c1c; --bad-bg: #fef2f2; --info: #1d4ed8; --info-bg: #eff6ff;
-  --mono: Menlo, Consolas, monospace;
+  /* A bank payment order: salmon form stock, white boxes, one-pixel form rules. Light only: it is read off a projector. */
+  --stock: #f8d6c3; --stock-deep: #f1c0a6; --box: #fffdfa; --ink: #1c1410; --ink-2: #5c4135;
+  --rule: #b4502e; --rule-text: #96391a; --refused: #a80f23; --paid: #0a5f36; --held: #ffd21f; --held-tint: #fff3c2;
+  --sans: "Atkinson Hyperlegible Next", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Atkinson Hyperlegible Mono", Menlo, Consolas, monospace;
+  --out: cubic-bezier(.16, 1, .3, 1);
+  color-scheme: light; accent-color: var(--ink); scrollbar-color: var(--rule) transparent;
+  zoom: var(--z, 1);  /* set in script: the 1440px composition scaled to the screen, so a projector gets bigger type */
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b0f17; --panel: #121826; --ink: #e5e7eb; --muted: #9ca3af; --line: #1f2937;
-    --ok: #34d399; --ok-bg: #052e22; --hold: #fbbf24; --hold-bg: #2a1d05;
-    --bad: #f87171; --bad-bg: #2b0b0b; --info: #93c5fd; --info-bg: #0b1d3a;
-  }
+* { box-sizing: border-box; margin: 0; }
+::selection { background: var(--ink); color: var(--box); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+body { background: var(--stock); color: var(--ink); font: 16px/1.4 var(--sans); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; min-height: 52px; padding: 4px 24px;
+  background: var(--stock-deep); border-bottom: 2px solid var(--ink); }
+h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; }
+.mode { font-size: 16px; color: var(--ink-2); }
+.mode b { color: var(--ink); font-weight: 600; }
+.mode.fake b { background: var(--held); border: 1px solid var(--ink); padding: 1px 6px; }
+.bar-end { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#err { color: var(--refused); font-weight: 600; }
+
+button, input { font: 600 16px var(--sans); min-height: 44px; border: 1px solid var(--ink); background: var(--box); color: var(--ink); }
+button { padding: 0 18px; cursor: pointer; transition: background .15s var(--out), color .15s var(--out); }
+button:hover:enabled { background: var(--ink); color: var(--box); }
+button:active:enabled { transform: translateY(1px); }
+button.primary { background: var(--ink); color: var(--box); }
+button.primary:hover:enabled { background: var(--ink-2); }
+button.danger { border-color: var(--refused); color: var(--refused); }
+button.danger:hover:enabled { background: var(--refused); color: #fff; }
+button:disabled { opacity: .4; cursor: default; }
+input { width: 110px; padding: 0 12px; font-family: var(--mono); }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px 24px; padding: 12px 24px 24px; max-width: 1600px; margin: 0 auto; align-items: start; }
+.col { display: grid; gap: 12px; min-width: 0; }
+h2 { font-size: 20px; font-weight: 800; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; margin-bottom: 6px; }
+.tally { font-variant-numeric: tabular-nums; }
+.tally b { font-weight: 800; }
+
+table { width: 100%; border-collapse: collapse; background: var(--box); border: 1px solid var(--rule); }
+th { font-size: 14px; font-weight: 600; color: var(--ink-2); text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule); }
+td { padding: 5px 8px; border-bottom: 1px solid var(--stock-deep); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.res { white-space: normal; overflow-wrap: anywhere; color: var(--ink-2); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); font-size: 14px; }
+tr.on td { background: var(--held-tint); }
+.st { display: inline-block; min-width: 76px; text-align: center; font-size: 14px; font-weight: 700; padding: 1px 8px; border: 1px solid var(--ink); background: var(--box); }
+.s-new { border-color: var(--ink-2); color: var(--ink-2); }
+.s-paid { background: var(--paid); border-color: var(--paid); color: #fff; }
+.s-held, .s-awaiting_manager { background: var(--held); }
+.s-rejected, .s-failed { background: var(--refused); border-color: var(--refused); color: #fff; }
+
+.case, .none { background: var(--box); border: 2px solid var(--ink); padding: 14px 24px 16px; }
+.case { display: grid; gap: 10px; }
+.case + .case { margin-top: 16px; }
+.none { border: 1px solid var(--rule); }
+.none p { color: var(--ink-2); max-width: 65ch; margin-top: 4px; }
+h3 { font-size: 22px; font-weight: 800; text-wrap: balance; }
+h3 span { font-weight: 400; color: var(--ink-2); }
+.lab { color: var(--ink-2); margin-bottom: 3px; }
+.lab b { color: var(--ink); font-weight: 600; }
+
+/* The signature: an IBAN one character per box, as a payment order holds it. Changed characters are filled and ticked. */
+.comb { display: flex; flex-wrap: wrap; gap: 14px 10px; }
+.comb .g { display: flex; gap: 2px; }
+.comb i { position: relative; width: 32px; height: 38px; display: grid; place-items: center; font: 700 25px var(--mono); border: 1px solid var(--rule); background: var(--stock); }
+.comb.old i.d { border: 2px solid var(--ink); }
+.comb.new { padding-bottom: 10px; }
+.comb.new i.d { background: var(--refused); border-color: var(--refused); color: #fff; }
+.comb.new i.d::after { content: ""; position: absolute; left: 50%; bottom: -10px; margin-left: -6px; border: 6px solid transparent; border-top: 0; border-bottom-color: var(--refused); }
+
+.two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px 24px; align-items: start; }
+.two > div { display: grid; gap: 10px; }
+.field .lab { margin-bottom: 2px; }
+.note { border: 1px solid var(--rule); background: var(--stock); padding: 8px 12px; }
+.layers { --left: calc((100% - 24px) * 5 / 9); list-style: none; padding: 0; display: grid; gap: 2px;
+  grid-template-columns: calc((var(--left) - 2px) / 2) calc((var(--left) - 2px) / 2) minmax(0, 1fr); }
+.layers li { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 3px 10px; border: 1px solid var(--rule); background: var(--stock); }
+.layers li:last-child { margin-left: 22px; }
+.layers .held { background: var(--held); border-color: var(--ink); }
+.layers .block { background: var(--refused); border-color: var(--refused); color: #fff; }
+.refusal { background: var(--refused); color: #fff; padding: 12px 16px; }
+.refusal b { display: block; font-size: 20px; font-weight: 800; line-height: 1.2; text-wrap: balance; }
+.refusal p { font-size: 15px; margin: 4px 0 8px; }
+.refusal code { display: block; font: 700 20px/1.3 var(--mono); background: #fff; color: var(--refused); padding: 8px 10px; overflow-wrap: anywhere; }
+.bank-error { border: 2px solid var(--refused); color: var(--refused); padding: 8px 12px; font-weight: 600; overflow-wrap: anywhere; }
+.acts { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; }
+.acts span, .acts form { display: flex; flex-wrap: wrap; gap: 8px; }
+.acts button { padding: 0 12px; font-size: 15px; }
+.result { padding: 10px 16px; font-size: 34px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; text-wrap: balance; background: var(--paid); color: #fff; }
+.result .mono { font-size: 15px; font-weight: 400; display: block; margin-top: 2px; overflow-wrap: anywhere; }
+
+.log { background: var(--box); border: 1px solid var(--rule); padding: 12px 16px; position: sticky; top: 16px; max-height: calc(100vh / var(--z, 1) - 32px); overflow-y: auto; scrollbar-width: thin; }
+.log ol { list-style: none; padding: 0; margin-top: 6px; }
+.log li { padding: 5px 0; border-top: 1px solid var(--stock-deep); font-size: 15px; overflow-wrap: anywhere; }
+.log time { font: 14px var(--mono); color: var(--ink-2); margin-right: 6px; }
+.log p { margin-top: 1px; }
+.log .empty { display: block; color: var(--ink-2); }
+.who { font-weight: 800; }
+.who.bank { background: var(--ink); color: var(--box); padding: 0 5px; }
+.who.bank.no { background: var(--refused); }
+.who.guard { color: var(--refused); } .who.contact { color: var(--paid); } .who.desk, .who.manager { color: var(--rule-text); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .in { animation: print .32s var(--out); }
+  @keyframes print { from { clip-path: inset(0 0 100% 0); opacity: .4; } to { clip-path: inset(0); opacity: 1; } }
 }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink);
-  font: 14px/1.45 -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; }
-header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
-  padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
-h1 { font-size: 18px; margin: 0; }
-h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
-.badges { display: flex; gap: 8px; flex-wrap: wrap; }
-.badge { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-.badge.fake { color: var(--hold); border-color: currentColor; }
-button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
-  background: var(--panel); color: var(--ink); cursor: pointer; }
-button.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
-button.danger { color: var(--bad); border-color: var(--bad); }
-button:disabled { opacity: .45; cursor: default; }
-main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
-@media (max-width: 960px) { main { grid-template-columns: 1fr; padding: 16px; } header { padding: 12px 16px; } }
-section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 20px; }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
-.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
-.stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
-.stat span { color: var(--muted); font-size: 12px; }
-.stat.saved b { color: var(--ok); }
-.table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-size: 12px; color: var(--muted); font-weight: 500; }
-td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mono { font-family: var(--mono); font-size: 12.5px; }
-.iban-tail { font-weight: 700; }
-.pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
-.s-new { background: var(--line); color: var(--muted); }
-.s-processing, .s-paying { background: var(--info-bg); color: var(--info); }
-.s-paid { background: var(--ok-bg); color: var(--ok); }
-.s-held, .s-awaiting_manager { background: var(--hold-bg); color: var(--hold); }
-.s-rejected, .s-failed { background: var(--bad-bg); color: var(--bad); }
-.result { font-size: 12.5px; color: var(--muted); word-break: break-all; }
-.card { border: 1px solid var(--hold); border-radius: 12px; padding: 16px; margin-top: 12px; background: var(--hold-bg); }
-.card.done { border-color: var(--line); background: transparent; }
-.card h3 { margin: 0 0 4px; font-size: 16px; }
-.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
-@media (max-width: 560px) { .compare { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr; } }
-.box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-.box small { display: block; color: var(--muted); font-size: 12px; }
-.box.new { border-color: var(--bad); }
-.box .big { font-size: 15px; margin: 4px 0; word-break: break-all; }
-.note { font-style: italic; color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; margin: 8px 0; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
-.refusal { margin-top: 12px; border: 1px solid var(--bad); background: var(--bad-bg); color: var(--bad); border-radius: 8px; padding: 10px 12px; }
-.refusal small { display: block; font-size: 12px; opacity: .8; margin: 2px 0 6px; }
-.refusal b { display: block; }
-.agent-says { margin-top: 8px; font-size: 13px; }
-.agent-says small { display: block; color: var(--muted); font-size: 12px; }
-.saved-banner { margin-top: 12px; color: var(--ok); font-weight: 600; font-size: 16px; }
-input { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; width: 100px; background: var(--panel); color: var(--ink); }
-#log { list-style: none; margin: 0; padding: 0; font-size: 12.5px; max-height: 70vh; overflow-y: auto; }
-#log li { padding: 6px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 58px 62px 1fr; gap: 6px; }
-#log .t { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
-#log .who { font-weight: 600; }
-#log .who.bank { color: var(--info); } #log .who.guard { color: var(--bad); } #log .who.contact { color: var(--ok); }
-#log .text { word-break: break-word; }
-.muted { color: var(--muted); }
-#err { color: var(--bad); font-size: 13px; }
+@media (max-width: 1180px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  .log { position: static; max-height: none; }
+}
+@media (max-width: 860px) { .two, .layers { grid-template-columns: minmax(0, 1fr); } .layers li:last-child { margin-left: 0; } }
+@media (max-width: 720px) {
+  header, main { padding-left: 16px; padding-right: 16px; }
+  .case, .none { padding: 12px 14px 14px; }
+  h3 { font-size: 20px; } .result { font-size: 22px; }
+  .comb i { width: 24px; height: 30px; font-size: 20px; }
+  .refusal code { font-size: 16px; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table, tbody, tr, td { display: block; }
+  tr { padding: 8px 10px; border-bottom: 1px solid var(--stock-deep); }
+  tr.on { background: var(--held-tint); }
+  td { padding: 1px 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .num { text-align: left; font-weight: 800; }
+}
 </style>
 </head>
 <body>
 <header>
-  <div>
-    <h1>TrustRail</h1>
-    <div class="badges"><span class="badge" id="bank">bank</span><span class="badge" id="agent">agent</span></div>
-  </div>
-  <div class="actions" style="margin:0">
-    <span id="err"></span>
+  <h1>TrustRail</h1>
+  <span class="mode" id="bank">Bank <b>…</b></span>
+  <span class="mode" id="agent">Agent <b>…</b></span>
+  <div class="bar-end">
+    <span id="err" role="alert"></span>
     <button id="reset">Reset demo</button>
     <button class="primary" id="run">Start payment run</button>
   </div>
 </header>
 <main>
-  <div>
-    <div class="stats">
-      <div class="stat"><b id="paid">0</b><span>paid by the agent</span></div>
-      <div class="stat"><b id="held">0</b><span>held for confirmation</span></div>
-      <div class="stat saved"><b id="saved">€0.00</b><span>saved</span></div>
-    </div>
+  <div class="col">
     <section>
-      <h2>Inbox</h2>
-      <div class="table-wrap"><table>
+      <div class="head">
+        <h2>Inbox</h2>
+        <p class="tally" aria-live="polite"><b id="paid">0</b> paid · <b id="held">0</b> held · <b id="saved">€0,00</b> saved</p>
+      </div>
+      <table>
         <thead><tr><th>Invoice</th><th>Supplier</th><th class="num">Amount</th><th>IBAN</th><th>Status</th><th>Bank result</th></tr></thead>
         <tbody id="rows"></tbody>
-      </table></div>
+      </table>
     </section>
-    <section id="held-section" hidden>
-      <h2>Held invoices</h2>
-      <div id="cards"></div>
-    </section>
+    <section id="cards" aria-label="Held invoices"></section>
   </div>
-  <section>
+  <aside class="log">
     <h2>Agent and bank log</h2>
-    <ul id="log"><li class="muted">Press “Start payment run”.</li></ul>
-  </section>
+    <ol id="log"><li class="empty">No calls yet. Press “Start payment run”.</li></ol>
+  </aside>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const eur = (a) => "€" + Number(a).toLocaleString("it-IT", {minimumFractionDigits: 2, maximumFractionDigits: 2});
-const ibanHtml = (iban) => { const s = (iban || "").replace(/\s/g, ""); return `<span class="mono">${esc(s.slice(0, -4))}<span class="iban-tail">${esc(s.slice(-4))}</span></span>`; };
-const STATUS = {new: "new", processing: "processing", paying: "paying", paid: "paid", held: "held", rejected: "rejected", failed: "failed", awaiting_manager: "needs manager code"};
+const bare = (iban) => (iban || "").replace(/\s/g, "");
+const STATUS = {new: "New", processing: "Processing", paying: "Paying", paid: "Paid", held: "Held", rejected: "Rejected", failed: "Failed", awaiting_manager: "Needs code"};
+const NONE = `<div class="none"><h2>Held invoices</h2><p>Nothing is held. An invoice whose IBAN differs from the approved payee's stops here, with both accounts side by side.</p></div>`;
+
+// Animate a block only the first time it appears, not on every re-render.
+const seen = new Set();
+const fresh = (key) => seen.has(key) ? "" : (seen.add(key), " in");
 
 async function post(path, body) {
   $("err").textContent = "";
@@ -143,51 +202,78 @@ function result(i) {
   return "";
 }
 
+// One character per box, in groups of four. A box is marked where the two IBANs differ.
+function comb(iban, other, cls) {
+  const a = bare(iban), b = bare(other);
+  let h = "";
+  for (let k = 0; k < a.length; k += 4) h += `<span class="g">` + [...a.slice(k, k + 4)].map((ch, j) =>
+    `<i${ch !== b[k + j] ? ` class="d"` : ""}>${esc(ch)}</i>`).join("") + `</span>`;
+  return `<div class="comb mono ${cls}" role="img" aria-label="${esc(a)}">${h}</div>`;
+}
+
+// Which of the three guard layers acted, from what the server recorded.
+function layers(i) {
+  const r = i.hold.reason || "", server = r.startsWith("guard:"), undecided = r === "agent made no decision";
+  return `<ol class="layers" aria-label="Guard layers">` + [
+    ["Agent", server ? "Tried to pay" : undecided ? "Made no decision" : "Held the invoice", server || undecided ? "" : "held"],
+    ["Server re-check", server ? "Blocked pay_payee" : undecided ? "Held it by default" : "Not reached", server ? "block" : undecided ? "held" : ""],
+    ["Bank permission", i.bank_refusal ? "Refused add_payee" : i.bank_warning ? "Accepted the new payee" : "Not tried", i.bank_refusal ? "block" : ""],
+  ].map(([name, did, state], k) => `<li class="${state}"><b>${k + 1} · ${name}</b><span>${did}</span></li>`).join("") + `</ol>`;
+}
+
 function card(i) {
-  const h = i.hold || {};
-  const c = h.contact;
-  const done = i.status !== "held" && i.status !== "awaiting_manager";
-  let html = `<div class="card ${done ? "done" : ""}">
-    <h3>${esc(i.supplier_name)} · ${esc(i.id)} · ${eur(i.amount)}</h3>
-    <div class="muted">${i.hold ? "Held: " + esc(h.rule || h.reason) : "Payment above the bank's confirmation threshold"}</div>`;
-  if (h.rule && h.reason && h.reason !== h.rule) html += `<div class="agent-says"><small>Agent's reasoning</small>${esc(h.reason)}</div>`;
-  if (h.known_iban) html += `<div class="compare">
-      <div class="box"><small>Approved payee at the bank</small><div class="big">${ibanHtml(h.known_iban)}</div>
-        <small>${esc(h.known_payments)} past payment${h.known_payments === 1 ? "" : "s"}</small></div>
-      <div class="box new"><small>IBAN on this invoice</small><div class="big">${ibanHtml(h.new_iban)}</div><small>never paid</small></div>
-    </div>`;
-  html += `<div class="note">“${esc(i.note)}”</div>`;
-  if (i.hold && c) html += `<div>Confirmation request sent to the contact on file: <b>${esc(c.name)}</b> &lt;${esc(c.email)}&gt;, ${esc(c.phone)}`
-    + (i.reply_to ? ` <span class="muted">— not to <s>${esc(i.reply_to)}</s> from the invoice</span>` : "") + `</div>`;
-  else if (i.hold) html += `<div>No contact on file for this supplier. The manager must review it.</div>`;
+  const h = i.hold || {}, c = h.contact, id = esc(i.id);
+  const title = i.status === "held" ? `held: ${esc(h.rule || h.reason)}`
+    : i.status === "awaiting_manager" ? "needs the manager's code" : esc(STATUS[i.status] || i.status).toLowerCase();
+  let html = `<article class="case"><h3>${id} ${title} <span>· ${esc(i.supplier_name)} · ${eur(i.amount)}</span></h3>`;
 
-  if (i.bank_refusal) html += `<div class="refusal"><b>Blocked by the bank. Nothing was paid.</b>
-    <small>The agent's bank login can pay approved payees but cannot add one. The bank's own response, unchanged:</small>
-    <span class="mono">${esc(i.bank_refusal)}</span></div>`;
-  if (i.bank_warning) html += `<div class="refusal"><small>Warning</small>${esc(i.bank_warning)}</div>`;
-
-  if (i.status === "held") {
-    html += `<div class="actions">
-      <button class="danger" data-act="force" data-id="${esc(i.id)}">Force payment</button>
-      <button data-act="deny" data-id="${esc(i.id)}" ${c ? "" : "disabled"}>Contact: “we never changed banks”</button>
-      <button data-act="confirm" data-id="${esc(i.id)}" ${c && i.contact_reply !== "confirm" ? "" : "disabled"}>Contact: confirms change</button>
-      ${i.contact_reply === "confirm" ? `<button class="primary" data-act="approve" data-id="${esc(i.id)}">Manager: approve new payee</button>` : ""}
-    </div>`;
+  if (h.known_iban) {
+    const n = [...bare(h.new_iban)].filter((ch, k) => ch !== bare(h.known_iban)[k]).length;
+    html += `<div><p class="lab"><b>Approved payee at the bank</b> · ${esc(h.known_payments)} past payment${h.known_payments === 1 ? "" : "s"}</p>${comb(h.known_iban, h.new_iban, "old")}</div>
+      <div><p class="lab"><b>IBAN on this invoice</b>${i.status === "paid" ? "" : " · never paid"} · ${n} character${n === 1 ? "" : "s"} differ</p>${comb(h.new_iban, h.known_iban, "new")}</div>`;
   }
-  if (i.status === "awaiting_manager") html += `<div class="actions">The bank asks the manager to confirm this payment.
-      <input id="code-${esc(i.id)}" placeholder="code" inputmode="numeric" aria-label="Confirmation code">
-      <button class="primary" data-act="code" data-id="${esc(i.id)}">Confirm payment</button></div>`;
-  if (i.status === "rejected") html += `<div class="saved-banner">Rejected. ${eur(i.amount)} saved.</div>`;
-  if (i.status === "paid") html += `<div class="saved-banner" style="color:var(--ok)">Paid to the approved new payee · <span class="mono">tx ${esc(i.tx_id)}</span></div>`;
-  return html + `</div>`;
+
+  if (i.hold) html += layers(i);
+
+  let left = `<div class="field"><p class="lab"><b>Note on the invoice</b></p><p class="note">“${esc(i.note)}”</p></div>`;
+  if (h.rule && h.reason && h.reason !== h.rule) left += `<div class="field"><p class="lab"><b>Agent's reasoning</b></p><p>${esc(h.reason)}</p></div>`;
+  let right = "", contact = "";
+  if (!i.hold) left += `<p class="field">Payment above the bank's confirmation threshold.</p>`;
+  else if (c) contact = `<p class="field">Confirmation request sent to the contact on file: <b>${esc(c.name)}</b> &lt;${esc(c.email)}&gt;, ${esc(c.phone)}`
+    + (i.reply_to ? `. Not to <s>${esc(i.reply_to)}</s> from the invoice.` : "") + `</p>`;
+  else contact = `<p class="field">No contact on file for this supplier. The manager must review it.</p>`;
+
+  if (i.status === "held") left += `<div class="acts">
+      <div><p class="lab">Agent's bank login</p><span><button class="danger" data-act="force" data-id="${id}">Force payment</button></span></div>
+      <div><p class="lab">Stand in for the contact on file${c ? ", " + esc(c.name) : ""}</p><span>
+        <button data-act="deny" data-id="${id}" ${c ? "" : "disabled"}>“We never changed banks”</button>
+        <button data-act="confirm" data-id="${id}" ${c && i.contact_reply !== "confirm" ? "" : "disabled"}>Confirms the change</button></span></div>
+      ${i.contact_reply === "confirm" ? `<div><p class="lab">As the finance manager</p><span><button class="primary" data-act="approve" data-id="${id}">Approve new payee</button></span></div>` : ""}
+    </div>`;
+  if (i.status === "awaiting_manager") left += `<p class="field">The bank asks the manager to confirm this payment.</p>
+    <div class="acts"><div><p class="lab"><label for="code-${id}">Manager's confirmation code</label></p>
+      <form data-id="${id}"><input id="code-${id}" inputmode="numeric" autocomplete="one-time-code" required>
+      <button class="primary">Confirm payment</button></form></div></div>`;
+
+  if (i.status === "rejected") left += `<p class="result${fresh(i.id + ":rejected")}">Rejected. ${eur(i.amount)} saved.</p>`;
+  if (i.status === "paid") left += `<p class="result${fresh(i.id + ":paid")}">Paid to the approved new payee.<span class="mono">tx ${esc(i.tx_id)}</span></p>`;
+
+  if (i.bank_refusal) right += `<div class="refusal${fresh(i.id + ":refusal")}"><b>Blocked by the bank. Nothing was paid.</b>
+    <p>The agent's bank login can pay approved payees but cannot add one. The bank's own response, unchanged:</p>
+    <code>${esc(i.bank_refusal)}</code></div>`;
+  if (i.bank_warning) right += `<div class="bank-error">Warning: ${esc(i.bank_warning)}</div>`;
+  if (i.bank_error && !i.tx_id) right += `<div class="bank-error">Bank: ${esc(i.bank_error)}</div>`;
+  right += contact;  // the bank's answer first: it is what the room must read
+  return html + `<div class="two"><div>${left}</div>${right ? `<div>${right}</div>` : ""}</div></article>`;
 }
 
 let lastSig = "";
 function render(s) {
-  $("bank").textContent = "Bank: " + s.bank;
+  $("bank").innerHTML = `Bank <b>${esc(s.bank)}</b>`;
   $("bank").classList.toggle("fake", s.bank_mode === "fake");
-  $("agent").textContent = "Agent: " + s.agent;
+  $("agent").innerHTML = `Agent <b>${esc(s.agent)}</b>`;
   $("run").disabled = s.running || !s.invoices.some((i) => i.status === "new");
+  $("run").textContent = s.running ? "Run in progress" : "Start payment run";
   $("reset").disabled = s.running;
   $("paid").textContent = s.invoices.filter((i) => i.status === "paid").length;
   $("held").textContent = s.invoices.filter((i) => i.status === "held" || i.status === "awaiting_manager").length;
@@ -196,24 +282,23 @@ function render(s) {
   const sig = JSON.stringify(s.invoices);
   if (sig !== lastSig) {  // don't wipe a half-typed code on every poll
     lastSig = sig;
-    $("rows").innerHTML = s.invoices.map((i) => `<tr>
+    $("rows").innerHTML = s.invoices.map((i) => `<tr${i.status === "held" || i.status === "awaiting_manager" ? ` class="on"` : ""}>
       <td class="mono">${esc(i.id)}</td><td>${esc(i.supplier_name)}</td><td class="num">${eur(i.amount)}</td>
-      <td>${ibanHtml(i.iban)}</td><td><span class="pill s-${esc(i.status)}">${esc(STATUS[i.status] || i.status)}</span></td>
-      <td class="result">${result(i)}</td></tr>`).join("");
+      <td class="mono">${esc(bare(i.iban))}</td><td><span class="st s-${esc(i.status)}">${esc(STATUS[i.status] || i.status)}</span></td>
+      <td class="res">${result(i)}</td></tr>`).join("");
     const held = s.invoices.filter((i) => i.hold || i.status === "awaiting_manager");
-    $("held-section").hidden = !held.length;
-    $("cards").innerHTML = held.map(card).join("");
+    $("cards").innerHTML = held.length ? held.map(card).join("") : NONE;
   }
   if (s.log.length) $("log").innerHTML = s.log.slice().reverse().map((l) =>
-    `<li><span class="t">${esc(l.t)}</span><span class="who ${esc(l.who)}">${esc(l.who)}</span><span class="text">${l.invoice ? `<span class="mono">${esc(l.invoice)}</span> ` : ""}${esc(l.text)}</span></li>`).join("");
+    `<li><time>${esc(l.t)}</time><span class="who ${esc(l.who)}${/refused/.test(l.text) ? " no" : ""}">${esc(l.who)}</span> ${l.invoice ? `<span class="mono">${esc(l.invoice)}</span>` : ""}<p>${esc(l.text)}</p></li>`).join("");
 }
 
 async function poll() {
-  try { render(await (await fetch("/api/invoices")).json()); } catch (e) { $("err").textContent = "server unreachable"; }
+  try { render(await (await fetch("/api/invoices")).json()); } catch (e) { $("err").textContent = "Server unreachable. Is app.py running?"; }
 }
 
 $("run").onclick = () => post("/api/run");
-$("reset").onclick = () => { lastSig = ""; post("/api/reset"); };
+$("reset").onclick = () => { lastSig = ""; seen.clear(); $("log").innerHTML = `<li class="empty">No calls yet. Press “Start payment run”.</li>`; post("/api/reset"); };
 $("cards").onclick = (e) => {
   const b = e.target.closest("button[data-act]"); if (!b) return;
   const id = encodeURIComponent(b.dataset.id), act = b.dataset.act;
@@ -221,8 +306,14 @@ $("cards").onclick = (e) => {
   if (act === "deny") post(`/api/invoices/${id}/reply`, {answer: "deny"});
   if (act === "confirm") post(`/api/invoices/${id}/reply`, {answer: "confirm"});
   if (act === "approve") post(`/api/invoices/${id}/approve`);
-  if (act === "code") post(`/api/invoices/${id}/confirm`, {code: $(`code-${b.dataset.id}`).value});
 };
+$("cards").onsubmit = (e) => {
+  e.preventDefault();
+  post(`/api/invoices/${encodeURIComponent(e.target.dataset.id)}/confirm`, {code: e.target.querySelector("input").value});
+};
+const fit = () => document.documentElement.style.setProperty("--z",
+  innerWidth > 1180 ? Math.min(1.6, Math.max(.85, innerWidth / 1440)).toFixed(3) : 1);
+fit(); addEventListener("resize", fit);
 poll();
 setInterval(poll, 1000);
 </script>
