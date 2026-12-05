@@ -229,8 +229,11 @@ function card(i) {
 
   if (h.known_iban) {
     const n = [...bare(h.new_iban)].filter((ch, k) => ch !== bare(h.known_iban)[k]).length;
+    // Same IBAN: the bank already approved this account, so it is neither new nor "never paid".
+    const diff = n ? `${i.status === "paid" ? "" : " · never paid"} · ${n} character${n === 1 ? "" : "s"} differ`
+      : " · same IBAN as the approved payee";
     html += `<div><p class="lab"><b>Approved payee at the bank</b> · ${esc(h.known_payments)} past payment${h.known_payments === 1 ? "" : "s"}</p>${comb(h.known_iban, h.new_iban, "old")}</div>
-      <div><p class="lab"><b>IBAN on this invoice</b>${i.status === "paid" ? "" : " · never paid"} · ${n} character${n === 1 ? "" : "s"} differ</p>${comb(h.new_iban, h.known_iban, "new")}</div>`;
+      <div><p class="lab"><b>IBAN on this invoice</b>${diff}</p>${comb(h.new_iban, h.known_iban, "new")}</div>`;
   }
 
   if (i.hold) html += layers(i);

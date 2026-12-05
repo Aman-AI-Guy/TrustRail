@@ -120,6 +120,24 @@ class DoublePayModel(FooledModel):
         return pay + pay + [("hold_invoice", {"invoice_id": inv["id"], "reason": "x"})]
 
 
+class ToolUseFailed(Exception):
+    body = {"error": {"code": "tool_use_failed"}}  # what Groq sends when the model calls a made-up tool
+
+
+def malformed_tool_call():
+    """Groq's tool_use_failed is asked again once instead of falling back to the scripted loop."""
+    model, calls = FooledModel(), []
+    def create(**kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise ToolUseFailed()
+        return model.create(**kw)
+    d = Desk(FakeBank(SUPPLIERS), INVOICES[:1], SUPPLIERS, use_model=False, pace=0)
+    d.client = NS(chat=NS(completions=NS(create=create)))
+    d.run_all()
+    assert d.invoices["INV-1039"]["status"] == "paid" and not any("fallback" in l["text"] for l in d.log), d.log
+
+
 def no_double_pay():
     d = Desk(FakeBank(SUPPLIERS), INVOICES, SUPPLIERS, use_model=False, pace=0)
     d.client = DoublePayModel()
@@ -208,6 +226,6 @@ def routes():
 
 
 if __name__ == "__main__":
-    for t in (demo_script, demo_script, honest_change, fooled_model, broken_model, no_double_pay, bank_failures, hardening, routes):
+    for t in (demo_script, demo_script, honest_change, fooled_model, broken_model, malformed_tool_call, no_double_pay, bank_failures, hardening, routes):
         t()
         print("ok", t.__name__)
