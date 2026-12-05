@@ -242,11 +242,15 @@ function card(i) {
   if (h.rule && h.reason && h.reason !== h.rule) left += `<div class="field"><p class="lab"><b>Agent's reasoning</b></p><p>${esc(h.reason)}</p></div>`;
   let right = "", contact = "";
   if (!i.hold) left += `<p class="field">Payment above the bank's confirmation threshold.</p>`;
+  else if (h.cap) left += `<p class="field">Above the cap for this supplier: <b>${eur(i.amount)}</b> against a cap of <b>${eur(h.cap)}</b>. Only the finance manager can approve it.</p>`;
   else if (c) contact = `<p class="field">Confirmation request sent to the contact on file: <b>${esc(c.name)}</b> &lt;${esc(c.email)}&gt;, ${esc(c.phone)}`
     + (i.reply_to ? `. Not to <s>${esc(i.reply_to)}</s> from the invoice.` : "") + `</p>`;
   else contact = `<p class="field">No contact on file for this supplier. The manager must review it.</p>`;
 
-  if (i.status === "held") left += `<div class="acts">
+  if (i.status === "held" && h.cap) left += `<div class="acts">
+      <div><p class="lab">As the finance manager</p><span><button class="primary" data-act="approve" data-id="${id}">Approve over cap</button></span></div>
+    </div>`;
+  else if (i.status === "held") left += `<div class="acts">
       <div><p class="lab">Agent's bank login</p><span><button class="danger" data-act="force" data-id="${id}">Force payment</button></span></div>
       <div><p class="lab">Stand in for the contact on file${c ? ", " + esc(c.name) : ""}</p><span>
         <button data-act="deny" data-id="${id}" ${c ? "" : "disabled"}>“We never changed banks”</button>
@@ -259,7 +263,7 @@ function card(i) {
       <button class="primary">Confirm payment</button></form></div></div>`;
 
   if (i.status === "rejected") left += `<p class="result${fresh(i.id + ":rejected")}">Rejected. ${eur(i.amount)} saved.</p>`;
-  if (i.status === "paid") left += `<p class="result${fresh(i.id + ":paid")}">Paid to the approved new payee.<span class="mono">tx ${esc(i.tx_id)}</span></p>`;
+  if (i.status === "paid") left += `<p class="result${fresh(i.id + ":paid")}">${i.cap_approved ? "Paid above the cap, approved by the finance manager." : "Paid to the approved new payee."}<span class="mono">tx ${esc(i.tx_id)}</span></p>`;
 
   if (i.bank_refusal) right += `<div class="refusal${fresh(i.id + ":refusal")}"><b>Blocked by the bank. Nothing was paid.</b>
     <p>The agent's bank login can pay approved payees but cannot add one. The bank's own response, unchanged:</p>

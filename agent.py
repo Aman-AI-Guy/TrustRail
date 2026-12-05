@@ -160,6 +160,11 @@ class Desk:
     def contact_for(self, inv):
         return (self.suppliers.get(name_key(inv["supplier_name"])) or {}).get("contact")
 
+    def cap_for(self, inv):
+        """The most the agent may pay this supplier per invoice (suppliers.json "cap"), or None."""
+        cap = (self.suppliers.get(name_key(inv["supplier_name"])) or {}).get("cap")
+        return Decimal(cap) if cap else None
+
     # ---------- agent tools ----------
 
     def tool_list_payees(self):
@@ -186,6 +191,9 @@ class Desk:
         verdict = decide(inv, self.bank.list_payees())
         if verdict[0] != "pay" or verdict[1]["id"] != payee_id:
             return self._guard_hold(inv, "payee does not match supplier name and IBAN on the invoice")
+        cap = self.cap_for(inv)
+        if cap is not None and due > cap and not inv.get("cap_approved"):
+            return self._cap_hold(inv, cap)
 
         try:
             self.claim(inv_id, ["processing"], "paying")
@@ -221,6 +229,14 @@ class Desk:
     def _guard_hold(self, inv, why):
         self.note(inv["id"], "guard", f"blocked pay_payee: {why}")
         self._hold(inv, f"guard: {why}")
+        return {"ok": False, "error": f"Blocked by server guard: {why}. Invoice held."}
+
+    def _cap_hold(self, inv, cap):
+        """Above the supplier's cap: held for the finance manager. The supplier contact has nothing to confirm."""
+        why = f"amount {inv['amount']} is above the {cap} cap for this supplier"
+        self.note(inv["id"], "guard", f"blocked pay_payee: {why}")
+        self.set(inv, status="held", hold={"reason": f"guard: {why}", "rule": "amount above the cap", "cap": str(cap)})
+        self.note(inv["id"], "desk", "finance manager approval needed to pay above the cap")
         return {"ok": False, "error": f"Blocked by server guard: {why}. Invoice held."}
 
     def _hold(self, inv, reason):
@@ -380,11 +396,15 @@ class Desk:
         return inv
 
     def approve(self, inv_id):
-        """R9: after the contact on file confirms, the manager adds the new payee and the invoice is paid."""
+        """R9: after the contact on file confirms, the manager adds the new payee and the invoice is paid.
+        Cap: on an invoice held above its supplier's cap, the manager approves paying it anyway."""
         inv = self.invoices.get(inv_id)
-        if not inv or inv.get("contact_reply") != "confirm":
+        cap = inv and (inv.get("hold") or {}).get("cap")
+        if not inv or not (cap or inv.get("contact_reply") == "confirm"):
             raise ValueError("the contact on file has not confirmed the change")
-        inv = self.claim(inv_id, ["held"], "processing")
+        inv = self.claim(inv_id, ["held"], "processing", **({"cap_approved": True} if cap else {}))
+        if cap:
+            self.note(inv_id, "manager", f"approved paying {inv['amount']} above the {cap} cap")
         try:
             if decide(inv, self.bank.list_payees())[0] != "pay":
                 res = self.bank.add_payee(inv["supplier_name"], inv["iban"], as_user="manager")

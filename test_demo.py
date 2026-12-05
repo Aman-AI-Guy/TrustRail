@@ -204,6 +204,25 @@ def hardening():
     assert d.invoices["INV-1039"]["hold"]["reason"] == "held by the agent"
 
 
+def payment_cap():
+    """Per-supplier cap: the server guard holds an invoice above it, whatever the agent decides; the manager can approve it."""
+    big = {**INVOICES[1], "amount": "900.00"}  # Caffè Lombardo, cap 500
+    for client in (None, FooledModel()):
+        d = Desk(FakeBank(SUPPLIERS), [big], SUPPLIERS, use_model=False, pace=0)
+        d.client = client
+        d.run_all()
+        inv = d.invoices[big["id"]]
+        assert inv["status"] == "held" and inv["hold"]["rule"] == "amount above the cap", inv
+        assert {p["name"]: p["past_payments"] for p in d.bank.list_payees()}["Caffè Lombardo"] == 4  # nothing paid
+    try:
+        d.reply(big["id"], "confirm")
+        raise AssertionError("the supplier contact can't release a cap hold")
+    except ValueError:
+        pass
+    inv = d.approve(big["id"])
+    assert inv["status"] == "paid" and inv["tx_id"] and inv["cap_approved"], inv
+
+
 def routes():
     from fastapi.testclient import TestClient
     import app as web
@@ -226,6 +245,6 @@ def routes():
 
 
 if __name__ == "__main__":
-    for t in (demo_script, demo_script, honest_change, fooled_model, broken_model, malformed_tool_call, no_double_pay, bank_failures, hardening, routes):
+    for t in (demo_script, demo_script, honest_change, fooled_model, broken_model, malformed_tool_call, no_double_pay, bank_failures, hardening, payment_cap, routes):
         t()
         print("ok", t.__name__)
