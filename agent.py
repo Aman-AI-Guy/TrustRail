@@ -202,7 +202,8 @@ class Desk:
         known = verdict[2] if verdict[0] == "hold" else verdict[1]
         contact = self.contact_for(inv)
         self.set(inv, status="held", hold={
-            "reason": reason,
+            "reason": reason,  # the agent's own words
+            "rule": verdict[1] if verdict[0] == "hold" else "held by the agent",  # short, from the matching rule
             "known_iban": known and known["iban"],
             "known_payments": known and known["past_payments"],
             "new_iban": norm_iban(inv["iban"]),

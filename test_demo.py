@@ -8,8 +8,9 @@ import time
 from pathlib import Path
 from types import SimpleNamespace as NS
 
-os.environ.pop("OBP_CONSUMER_KEY", None)
-os.environ.pop("ANTHROPIC_API_KEY", None)
+# Empty, not unset: app.load_env() only fills unset keys, so .env can't switch the test to the live sandbox.
+os.environ["OBP_CONSUMER_KEY"] = ""
+os.environ["ANTHROPIC_API_KEY"] = ""
 
 from agent import Desk  # noqa: E402
 from bank import FakeBank  # noqa: E402
